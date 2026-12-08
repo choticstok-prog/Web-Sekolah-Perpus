@@ -43,17 +43,49 @@
                     @enderror
                 </div>
 
-                <!-- Alamat Email -->
+                <!-- Alamat Email + Tombol Kirim Kode Verifikasi -->
                 <div class="mb-3">
                     <label for="email" class="form-label fw-semibold small mb-1.5 d-flex align-items-center gap-1">
                         <i class="bi bi-envelope text-primary"></i> Alamat Email <span class="text-danger">*</span>
                     </label>
-                    <div class="auth-input-group @error('email') is-invalid-group @enderror">
-                        <span class="auth-input-icon"><i class="bi bi-envelope"></i></span>
-                        <input type="email" class="auth-form-control" id="email" name="email" 
-                               value="{{ old('email') }}" required placeholder="nama@email.com">
+                    <div class="d-flex flex-column flex-sm-row gap-2">
+                        <div class="auth-input-group flex-grow-1 @error('email') is-invalid-group @enderror">
+                            <span class="auth-input-icon"><i class="bi bi-envelope"></i></span>
+                            <input type="email" class="auth-form-control" id="email" name="email" 
+                                   value="{{ old('email') }}" required placeholder="nama@email.com">
+                        </div>
+                        <button type="button" id="sendCodeBtn" onclick="sendVerificationCode()"
+                                class="btn btn-outline-primary fw-semibold px-3 py-2 rounded-3 d-inline-flex align-items-center justify-content-center gap-1 flex-shrink-0"
+                                style="white-space: nowrap;">
+                            <i class="bi bi-send-fill"></i>
+                            <span>Kirim Kode</span>
+                        </button>
+                    </div>
+                    <div class="text-muted mt-1" style="font-size: 0.76rem;">
+                        Kode verifikasi akan dikirim oleh <strong>choticstok@gmail.com</strong> ke email Anda.
                     </div>
                     @error('email')
+                        <div class="text-danger small mt-1 d-flex align-items-center gap-1">
+                            <i class="bi bi-exclamation-circle-fill"></i> {{ $message }}
+                        </div>
+                    @enderror
+                    <div id="otpStatusBox" class="d-none mt-2 p-2.5 rounded-3 small"></div>
+                </div>
+
+                <!-- Kode Verifikasi Email (6 Digit OTP) -->
+                <div class="mb-3">
+                    <label for="verification_code" class="form-label fw-semibold small mb-1.5 d-flex align-items-center gap-1">
+                        <i class="bi bi-shield-check text-primary"></i> Kode Verifikasi Email (6 Digit) <span class="text-danger">*</span>
+                    </label>
+                    <div class="auth-input-group @error('verification_code') is-invalid-group @enderror">
+                        <span class="auth-input-icon"><i class="bi bi-key"></i></span>
+                        <input type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                               class="auth-form-control fw-bold" id="verification_code" name="verification_code"
+                               value="{{ old('verification_code') }}" required autocomplete="one-time-code"
+                               placeholder="Masukkan 6 digit kode dari email"
+                               style="letter-spacing: 0.2em;">
+                    </div>
+                    @error('verification_code')
                         <div class="text-danger small mt-1 d-flex align-items-center gap-1">
                             <i class="bi bi-exclamation-circle-fill"></i> {{ $message }}
                         </div>
@@ -130,12 +162,12 @@
                     @enderror
                 </div>
 
-                <!-- Fast Access Info Note -->
+                <!-- Email Verification Info Note -->
                 <div class="p-3 rounded-3 mb-4 d-flex align-items-center gap-2.5" 
                      style="background-color: rgba(37, 99, 235, 0.08); border: 1px dashed rgba(37, 99, 235, 0.3);">
-                    <i class="bi bi-check-circle-fill text-primary fs-5 flex-shrink-0"></i>
+                    <i class="bi bi-envelope-check-fill text-primary fs-5 flex-shrink-0"></i>
                     <div class="text-muted" style="font-size: 0.82rem; line-height: 1.4;">
-                        Akun otomatis langsung aktif. Anda dapat langsung meminjam buku & menikmati fitur baca online e-reader.
+                        Klik <strong>Kirim Kode</strong> terlebih dahulu, lalu masukkan 6 digit kode verifikasi yang dikirim oleh <strong>choticstok@gmail.com</strong> sebelum mendaftar.
                     </div>
                 </div>
 
@@ -162,6 +194,104 @@
 
 @section('scripts')
 <script>
+    let otpCooldownTimer = null;
+
+    function showOtpStatus(message, isSuccess) {
+        const box = document.getElementById('otpStatusBox');
+        if (!box) return;
+
+        box.classList.remove('d-none', 'bg-success-subtle', 'text-success', 'border-success-subtle', 'bg-danger-subtle', 'text-danger', 'border-danger-subtle');
+        box.classList.add('border', 'd-flex', 'align-items-start', 'gap-2');
+
+        if (isSuccess) {
+            box.classList.add('bg-success-subtle', 'text-success', 'border-success-subtle');
+            box.innerHTML = '<i class="bi bi-check-circle-fill mt-0.5 flex-shrink-0"></i><span>' + message + '</span>';
+        } else {
+            box.classList.add('bg-danger-subtle', 'text-danger', 'border-danger-subtle');
+            box.innerHTML = '<i class="bi bi-exclamation-triangle-fill mt-0.5 flex-shrink-0"></i><span>' + message + '</span>';
+        }
+    }
+
+    function startOtpCooldown(seconds) {
+        const btn = document.getElementById('sendCodeBtn');
+        if (!btn) return;
+
+        if (otpCooldownTimer) {
+            clearInterval(otpCooldownTimer);
+        }
+
+        let remaining = seconds;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Kirim Ulang (' + remaining + 's)</span>';
+
+        otpCooldownTimer = setInterval(function() {
+            remaining--;
+            if (remaining <= 0) {
+                clearInterval(otpCooldownTimer);
+                otpCooldownTimer = null;
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-send-fill"></i><span>Kirim Ulang</span>';
+            } else {
+                btn.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Kirim Ulang (' + remaining + 's)</span>';
+            }
+        }, 1000);
+    }
+
+    async function sendVerificationCode() {
+        const emailInput = document.getElementById('email');
+        const nameInput = document.getElementById('name');
+        const btn = document.getElementById('sendCodeBtn');
+        const email = emailInput ? emailInput.value.trim() : '';
+
+        if (!email) {
+            showOtpStatus('Masukkan alamat email Anda terlebih dahulu.', false);
+            if (emailInput) emailInput.focus();
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Mengirim...</span>';
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const response = await fetch('{{ route('register.sendCode') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({
+                    email: email,
+                    name: nameInput ? nameInput.value.trim() : '',
+                }),
+            });
+
+            const data = await response.json().catch(() => ({}));
+
+            if (response.ok) {
+                showOtpStatus(data.message || 'Kode verifikasi telah dikirim ke email Anda.', true);
+                startOtpCooldown(data.retry_after || 60);
+                const codeInput = document.getElementById('verification_code');
+                if (codeInput) codeInput.focus();
+            } else {
+                const errMsg = data.errors?.email?.[0] || data.message || 'Gagal mengirim kode verifikasi.';
+                showOtpStatus(errMsg, false);
+
+                if (response.status === 429 && data.retry_after) {
+                    startOtpCooldown(data.retry_after);
+                } else {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-send-fill"></i><span>Kirim Kode</span>';
+                }
+            }
+        } catch (error) {
+            showOtpStatus('Terjadi gangguan jaringan saat mengirim kode. Silakan coba lagi.', false);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-send-fill"></i><span>Kirim Kode</span>';
+        }
+    }
+
     function handleFormSubmit(form) {
         const btn = form.querySelector('button[type="submit"]');
         if (btn) {

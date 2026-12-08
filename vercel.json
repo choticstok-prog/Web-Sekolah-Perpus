@@ -42,6 +42,8 @@
     "CACHE_STORE": "array",
     "SESSION_DRIVER": "cookie",
     "LOG_CHANNEL": "stderr",
+    "MAIL_FROM_ADDRESS": "choticstok@gmail.com",
+    "MAIL_FROM_NAME": "PustakaSekolah",
     "DB_CONNECTION": "sqlite",
     "DB_DATABASE": "/tmp/database.sqlite"
   }
